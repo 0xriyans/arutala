@@ -1,13 +1,13 @@
-# Local runtimes, virtualenvs, and heavy non-production documentation assets
-node-v20.12.0-win-x64/
-arutala-backend/venv/
-arutala-backend/.venv/
-arutala-bot/
-arutala-backend/static/images/
-products/
-assets/
-*.pdf
-pdf_builder.py
+# Local runtimes, virtualenvs, and heavy non-production root assets
+/node-v20.12.0-win-x64/
+/arutala-backend/venv/
+/arutala-backend/.venv/
+/arutala-bot/
+/arutala-backend/static/images/
+/products/
+/assets/
+/*.pdf
+/pdf_builder.py
 **/__pycache__/
 **/.env
 **/.env.*
