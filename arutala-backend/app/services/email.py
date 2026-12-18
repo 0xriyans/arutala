@@ -22,7 +22,7 @@ def send_email_background(to_email: str, to_name: str, subject: str, html_conten
     msg.add_alternative(html_content, subtype='html')
 
     try:
-        with smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT) as server:
+        with smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT, timeout=10) as server:
             server.starttls()
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.send_message(msg)

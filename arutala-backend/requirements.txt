@@ -10,4 +10,5 @@ python-dotenv
 midtransclient==1.4.2
 pydantic-settings
 google-auth
+google-generativeai
 psycopg2-binary

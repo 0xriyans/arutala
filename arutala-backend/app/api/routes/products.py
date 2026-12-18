@@ -87,26 +87,11 @@ class ProductCreate(BaseModel):
     showInShop: bool = True
     showInCollection: bool = True
 
-import base64
-import os
-import hashlib
+from app.services.storage import save_base64_image_to_storage
+
 
 def save_base64_image(b64_str: str) -> str:
-    if not b64_str.startswith("data:image"):
-        return b64_str
-    
-    try:
-        header, encoded = b64_str.split(",", 1)
-        h = hashlib.md5(encoded.encode()).hexdigest()[:10]
-        filename = f"img_{h}.jpg"
-        filepath = os.path.join("static", "images", filename)
-        os.makedirs(os.path.join("static", "images"), exist_ok=True)
-        with open(filepath, "wb") as f:
-            f.write(base64.b64decode(encoded))
-        return f"/static/images/{filename}"
-    except Exception as e:
-        print("Failed to save base64 image", e)
-        return b64_str
+    return save_base64_image_to_storage(b64_str)
 
 def process_images(images: dict) -> dict:
     if not images: return images
@@ -135,8 +120,8 @@ def map_strings_to_ids(data_dict: dict, session: Session):
 def sync_notes(product: Product, session: Session, notes: dict, descriptions: dict):
     # Sync JSON notes to FragranceNote and ProductNoteLink
     
-    # Delete old links
-    session.exec(text(f"DELETE FROM product_note_link WHERE product_id = '{product.id}'"))
+    # Delete old links safely via parameterized query
+    session.exec(text("DELETE FROM product_note_link WHERE product_id = :pid").bindparams(pid=product.id))
     
     for note_type, note_list in notes.items():
         for note_name in note_list:

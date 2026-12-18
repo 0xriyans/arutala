@@ -25,11 +25,17 @@ app.add_middleware(
 )
 
 import os
-if not os.path.exists("static"):
-    os.makedirs("static")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+
+static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+if os.path.isdir(static_dir):
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 app.include_router(api_router, prefix="/api")
+
+
+@app.get("/api/health", tags=["health"])
+def health_check():
+    return {"status": "ok", "service": "arutala-backend"}
 
 @app.on_event("startup")
 def on_startup():

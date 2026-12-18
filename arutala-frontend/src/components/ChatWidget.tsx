@@ -29,6 +29,23 @@ const getInitialMessage = (name?: string): Message => {
   return { role: 'assistant', content: 'Hello! I am your Arutala fragrance expert. How can I help you discover your perfect scent today, or perhaps you\'d like to track an order?' };
 };
 
+const AutoAddToCartBadge: React.FC<{ slug: string; onAdd: (slug: string) => void }> = ({ slug, onAdd }) => {
+  const addedRef = useRef(false);
+  useEffect(() => {
+    if (!addedRef.current) {
+      addedRef.current = true;
+      onAdd(slug);
+    }
+  }, [slug, onAdd]);
+
+  return (
+    <div className="flex items-center gap-2 mt-2 mb-2 p-2 bg-accent-gold/10 border border-accent-gold/20 rounded-md">
+      <CheckCircle2 size={16} className="text-accent-gold" />
+      <span className="text-xs font-serif text-accent-gold">Item successfully added to your cart!</span>
+    </div>
+  );
+};
+
 export const ChatWidget: React.FC = () => {
   const { user } = useAuth();
   const { addToCart } = useCart();
@@ -70,7 +87,7 @@ export const ChatWidget: React.FC = () => {
         try {
           const token = localStorage.getItem('arutala_token');
           // Try to fetch existing history from DB
-          const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/chat/history`, {
+          const res = await fetch('/api/chat/history', {
             headers: { 'Authorization': `Bearer ${token}` }
           });
           if (res.ok) {
@@ -82,7 +99,7 @@ export const ChatWidget: React.FC = () => {
           }
           // If DB is empty but we have local messages, sync them UP to the DB
           if (messages.length > 1) {
-            await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/chat/history`, {
+            await fetch('/api/chat/history', {
               method: 'POST',
               headers: { 
                 'Authorization': `Bearer ${token}`,
@@ -105,7 +122,7 @@ export const ChatWidget: React.FC = () => {
       const saveToDb = async () => {
         try {
           const token = localStorage.getItem('arutala_token');
-          await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/chat/history`, {
+          await fetch('/api/chat/history', {
             method: 'POST',
             headers: { 
               'Authorization': `Bearer ${token}`,
@@ -125,7 +142,7 @@ export const ChatWidget: React.FC = () => {
     if (user?.id) {
       // Clear DB history too
       const token = localStorage.getItem('arutala_token');
-      fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/chat/history`, {
+      fetch('/api/chat/history', {
         method: 'POST',
         headers: { 
           'Authorization': `Bearer ${token}`,
@@ -155,19 +172,7 @@ export const ChatWidget: React.FC = () => {
       
       if (part.startsWith('[ADD_TO_CART:') && part.endsWith(']')) {
         const slug = part.substring(13, part.length - 1);
-        // Automatically add to cart silently when this renders
-        // However, React render should be pure. Use a button or a timeout hack.
-        // It's safer to just render a small success widget, and trigger the action immediately
-        useEffect(() => {
-          handleAddToCart(slug);
-        }, [slug]);
-
-        return (
-          <div key={`cart-${index}`} className="flex items-center gap-2 mt-2 mb-2 p-2 bg-accent-gold/10 border border-accent-gold/20 rounded-md">
-            <CheckCircle2 size={16} className="text-accent-gold" />
-            <span className="text-xs font-serif text-accent-gold">Item successfully added to your cart!</span>
-          </div>
-        );
+        return <AutoAddToCartBadge key={`cart-${index}`} slug={slug} onAdd={handleAddToCart} />;
       }
       
       return (
@@ -200,7 +205,7 @@ export const ChatWidget: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_BOT_API_URL || 'http://localhost:8001'}/api/chat/stream`, {
+      const response = await fetch('/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

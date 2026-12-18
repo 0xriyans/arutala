@@ -195,7 +195,7 @@ export const FragranceQuiz: React.FC = () => {
           ),
           recommendedProductSlug: topPick.slug
         };
-        fetch(import.meta.env.VITE_API_URL + '/quizzes/', {
+        fetch('/api/quizzes/', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'

@@ -78,11 +78,43 @@ interface QuizLog {
   recommendedProductSlug: string;
 }
 
-const compressImage = (file: File): Promise<string> => {
+const compressImage = (file: File, maxDimension = 1600, quality = 0.84): Promise<string> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (event) => resolve(event.target?.result as string);
     reader.onerror = (error) => reject(error);
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          if (width > maxDimension || height > maxDimension) {
+            const scale = Math.min(maxDimension / width, maxDimension / height);
+            width = Math.max(1, Math.round(width * scale));
+            height = Math.max(1, Math.round(height * scale));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const webp = canvas.toDataURL('image/webp', quality);
+          if (webp.startsWith('data:image/webp')) {
+            resolve(webp);
+          } else {
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          }
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.src = dataUrl;
+    };
     reader.readAsDataURL(file);
   });
 };
@@ -243,9 +275,9 @@ export const AdminRoute: React.FC = () => {
     }
 
     // Load quiz consultations from API
-    fetch(import.meta.env.VITE_API_URL + '/quizzes/', {
+    fetch('/api/quizzes/', {
       headers: {
-        'Authorization': `Bearer ${localStorage.getItem('maison_token')}`
+        'Authorization': `Bearer ${localStorage.getItem('arutala_token') || localStorage.getItem('maison_token') || ''}`
       }
     })
       .then(res => res.json())
@@ -626,10 +658,10 @@ export const AdminRoute: React.FC = () => {
   // Consultations logs managers
   const handleDeleteQuizLog = (quizId: string) => {
     if (window.confirm("Are you sure you want to delete this consultation log?")) {
-      fetch(import.meta.env.VITE_API_URL + '/quizzes/' + quizId, {
+      fetch('/api/quizzes/' + quizId, {
         method: 'DELETE',
         headers: {
-          'Authorization': `Bearer ${localStorage.getItem('maison_token')}`
+          'Authorization': `Bearer ${localStorage.getItem('arutala_token') || localStorage.getItem('maison_token') || ''}`
         }
       }).then(() => {
         const updated = quizHistory.filter(q => q.id !== quizId);
@@ -641,10 +673,10 @@ export const AdminRoute: React.FC = () => {
 
   const handleClearAllQuizzes = () => {
     if (window.confirm("Are you sure you want to clear ALL consultation logs? This cannot be undone.")) {
-      fetch(import.meta.env.VITE_API_URL + '/quizzes/', {
+      fetch('/api/quizzes/', {
         method: 'DELETE',
         headers: {
-          'Authorization': `Bearer ${localStorage.getItem('maison_token')}`
+          'Authorization': `Bearer ${localStorage.getItem('arutala_token') || localStorage.getItem('maison_token') || ''}`
         }
       }).then(() => {
         setQuizHistory([]);
