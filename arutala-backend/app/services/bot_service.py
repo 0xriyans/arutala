@@ -117,7 +117,7 @@ def _get_model():
     api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "")
     if not api_key:
         return None
-    genai.configure(api_key=api_key)
+    genai.configure(api_key=api_key, transport="rest")
     _cached_model = genai.GenerativeModel(
         "gemini-2.5-flash",
         system_instruction=SYSTEM_PROMPT,
