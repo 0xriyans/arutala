@@ -2,7 +2,8 @@ import asyncio
 import os
 from typing import Any, List, Optional
 
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -107,39 +108,58 @@ def search_fragrances(query: str) -> str:
         return f"Error searching fragrances: {str(e)}"
 
 
-_cached_model = None
+_cached_client: Optional[genai.Client] = None
 
 
-def _get_model():
-    global _cached_model
-    if _cached_model is not None:
-        return _cached_model
+def _get_client() -> Optional[genai.Client]:
+    global _cached_client
+    if _cached_client is not None:
+        return _cached_client
     api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "")
     if not api_key:
         return None
-    genai.configure(api_key=api_key, transport="rest")
-    _cached_model = genai.GenerativeModel(
-        "gemini-2.5-flash",
-        system_instruction=SYSTEM_PROMPT,
-        tools=[get_order_status, search_fragrances],
+    _cached_client = genai.Client(api_key=api_key)
+    return _cached_client
+
+
+def _build_contents(message: str, history: List[Any], customer_name: Optional[str] = None) -> List[types.Content]:
+    contents: List[types.Content] = []
+    for msg in history or []:
+        role = "model" if getattr(msg, "role", "user") == "assistant" else "user"
+        text = getattr(msg, "content", "") or ""
+        if text:
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
+
+    context_msg = message
+    if customer_name:
+        context_msg = (
+            f"[System: The user is currently logged in as {customer_name}. "
+            f"Greet them or refer to them by name if appropriate.]\n{message}"
+        )
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=context_msg)]))
+    return contents
+
+
+def _generate_reply_sync(message: str, history: List[Any], customer_name: Optional[str] = None) -> str:
+    client = _get_client()
+    if not client:
+        return "I apologize, but my connection to the fragrance knowledge base is currently unavailable."
+
+    contents = _build_contents(message, history, customer_name)
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            tools=[get_order_status, search_fragrances],
+        ),
     )
-    return _cached_model
+    return response.text or ""
 
 
 async def generate_chat_response(message: str, history: List[Any]) -> str:
-    model = _get_model()
-    if not model:
-        return "I apologize, but my connection to the fragrance knowledge base is currently unavailable."
-
-    formatted_history = []
-    for msg in history:
-        role = "model" if msg.role == "assistant" else "user"
-        formatted_history.append({"role": role, "parts": [msg.content]})
-
     try:
-        chat = model.start_chat(history=formatted_history, enable_automatic_function_calling=True)
-        response = chat.send_message(message)
-        return response.text or ""
+        return await asyncio.to_thread(_generate_reply_sync, message, history, None)
     except Exception as e:
         print(f"Error generating response: {e}")
         return "Pardon me, I seem to have lost my train of thought. Could you rephrase that?"
@@ -151,31 +171,9 @@ async def generate_chat_response_stream(
     customer_name: Optional[str] = None,
     customer_id: Optional[str] = None,
 ):
-    model = _get_model()
-    if not model:
-        yield "I apologize, but my connection to the fragrance knowledge base is currently unavailable."
-        return
-
-    formatted_history = []
-    for msg in history:
-        role = "model" if msg.role == "assistant" else "user"
-        formatted_history.append({"role": role, "parts": [msg.content]})
-
     try:
-        chat = model.start_chat(
-            history=formatted_history,
-            enable_automatic_function_calling=True,
-        )
-        context_msg = message
-        if customer_name:
-            context_msg = (
-                f"[System: The user is currently logged in as {customer_name}. "
-                f"Greet them or refer to them by name if appropriate.]\n{message}"
-            )
-
-        response = chat.send_message(context_msg, stream=False)
-        if response.text:
-            text = response.text
+        text = await asyncio.to_thread(_generate_reply_sync, message, history, customer_name)
+        if text:
             chunk_size = 8
             for i in range(0, len(text), chunk_size):
                 yield text[i : i + chunk_size]
